@@ -1,0 +1,80 @@
+import unittest
+
+from router import Category, Model, Router, classify
+
+
+class TestClassify(unittest.TestCase):
+    def test_coding(self):
+        c = classify("Debug this Python function, it throws a runtime error")
+        self.assertEqual(c.category, Category.CODING)
+
+    def test_code_fence_is_strong_signal(self):
+        c = classify("What is wrong here?\n```\nprint(x)\n```")
+        self.assertEqual(c.category, Category.CODING)
+
+    def test_math(self):
+        c = classify("Solve the equation 3x + 7 = 22 and show the proof")
+        self.assertEqual(c.category, Category.MATH)
+
+    def test_writing(self):
+        c = classify("Draft a cover letter and make it sound more professional")
+        self.assertEqual(c.category, Category.WRITING)
+
+    def test_research(self):
+        c = classify("What is the latest research on battery recycling? Cite sources")
+        self.assertEqual(c.category, Category.RESEARCH)
+
+    def test_general_fallback(self):
+        c = classify("Hello there")
+        self.assertEqual(c.category, Category.GENERAL)
+
+    def test_empty(self):
+        self.assertEqual(classify("").category, Category.GENERAL)
+        self.assertEqual(classify("   ").confidence, 0.0)
+
+    def test_confidence_in_range(self):
+        c = classify("Write a Python script to calculate prime numbers")
+        self.assertGreaterEqual(c.confidence, 0.0)
+        self.assertLessEqual(c.confidence, 1.0)
+
+
+class TestRouter(unittest.TestCase):
+    def setUp(self):
+        self.router = Router()
+
+    def test_best_picks_strongest_for_category(self):
+        d = self.router.route("Refactor this Rust code and fix the bug", "best")
+        self.assertEqual(d.model.name, "code-specialist")
+
+    def test_cheap_avoids_frontier(self):
+        d = self.router.route("Say hello", "cheap")
+        self.assertEqual(d.model.name, "fast-general")
+
+    def test_fast_prefers_low_latency(self):
+        d = self.router.route("Say hello", "fast")
+        self.assertEqual(d.model.name, "fast-general")
+
+    def test_research_routes_to_search_model_when_best(self):
+        d = self.router.route("Latest news and research, cite sources", "best")
+        self.assertEqual(d.model.name, "research-with-search")
+
+    def test_unknown_preference_raises(self):
+        with self.assertRaises(ValueError):
+            self.router.route("hi", "whatever")
+
+    def test_custom_registry(self):
+        only = Model("only-model", "me", {Category.GENERAL: 0.9}, 0.001, 100)
+        d = Router([only]).route("anything at all")
+        self.assertEqual(d.model.name, "only-model")
+
+    def test_empty_registry_raises(self):
+        with self.assertRaises(ValueError):
+            Router([])
+
+    def test_explain_mentions_pick(self):
+        d = self.router.route("Solve 12 * 9")
+        self.assertIn(d.model.name, d.explain())
+
+
+if __name__ == "__main__":
+    unittest.main()
