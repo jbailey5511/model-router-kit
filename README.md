@@ -1,5 +1,6 @@
 # model-router-kit
 
+[![CI](https://github.com/jbailey5511/model-router-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/jbailey5511/model-router-kit/actions/workflows/ci.yml)
 A zero-dependency Python prompt router: classify a prompt (coding / math /
 writing / research / general), then pick a model from a registry you control,
 balancing quality, cost, and latency.
