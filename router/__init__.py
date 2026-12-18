@@ -6,7 +6,9 @@ from .core import (
     Decision,
     Model,
     Router,
+    batch_summary,
     classify,
+    estimate_tokens,
 )
 
 __all__ = [
@@ -15,7 +17,9 @@ __all__ = [
     "Decision",
     "Model",
     "Router",
+    "batch_summary",
     "classify",
+    "estimate_tokens",
     "DEFAULT_REGISTRY",
 ]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

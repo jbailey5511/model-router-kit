@@ -1,0 +1,9 @@
+Debug this Python function that throws a KeyError
+Solve the equation 3x + 7 = 22 and show your work
+Draft a cover letter for a marketing role, make it sound professional
+What is the latest research on solid-state batteries? Cite sources
+Refactor this Rust module to remove the unsafe blocks
+How many minutes are in 3.5 days?
+Write a tagline for a coffee shop that roasts its own beans
+Compare Postgres versus MySQL for a small web app, pros and cons
+Hello! What can you do?

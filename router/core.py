@@ -141,6 +141,25 @@ class Decision:
     preference: str
     scores: dict[str, float] = field(default_factory=dict)
 
+    def estimated_cost_usd(self, prompt: str, output_tokens: int = 500) -> float:
+        """Rough cost of one routed call: estimated prompt tokens plus an
+        assumed output length, at the picked model's blended rate."""
+        tokens = estimate_tokens(prompt) + output_tokens
+        return round(tokens / 1000 * self.model.cost_per_1k_tokens, 6)
+
+    def to_dict(self, prompt: str, output_tokens: int = 500) -> dict:
+        return {
+            "prompt": prompt,
+            "model": self.model.name,
+            "provider": self.model.provider,
+            "category": self.classification.category.value,
+            "confidence": self.classification.confidence,
+            "preference": self.preference,
+            "estimated_tokens": estimate_tokens(prompt) + output_tokens,
+            "estimated_cost_usd": self.estimated_cost_usd(prompt, output_tokens),
+            "scores": {k: round(v, 4) for k, v in self.scores.items()},
+        }
+
     def explain(self) -> str:
         c = self.classification
         lines = [
@@ -180,3 +199,36 @@ class Router:
             )
         best = max(self.registry, key=lambda m: scores[m.name])
         return Decision(best, cls, preference, scores)
+
+    def route_many(self, prompts: list[str],
+                   preference: str = "balanced") -> list[Decision]:
+        """Route a batch of prompts with one preference — pair with
+        batch_summary() to compare what each preference would cost."""
+        return [self.route(p, preference) for p in prompts]
+
+
+def estimate_tokens(text: str) -> int:
+    """Cheap token estimate (~4 chars/token for English). Good enough for
+    routing cost comparisons; not a tokenizer."""
+    return max(1, math.ceil(len(text) / 4))
+
+
+def batch_summary(decisions: list[Decision], prompts: list[str],
+                  output_tokens: int = 500) -> dict:
+    """Aggregate a batch of routing decisions: counts by category/model and
+    total estimated cost — the number you compare preferences with."""
+    by_category: dict[str, int] = {}
+    by_model: dict[str, int] = {}
+    total_cost = 0.0
+    for decision, prompt in zip(decisions, prompts):
+        by_category[decision.classification.category.value] = \
+            by_category.get(decision.classification.category.value, 0) + 1
+        by_model[decision.model.name] = by_model.get(decision.model.name, 0) + 1
+        total_cost += decision.estimated_cost_usd(prompt, output_tokens)
+    return {
+        "prompts": len(prompts),
+        "by_category": dict(sorted(by_category.items())),
+        "by_model": dict(sorted(by_model.items())),
+        "estimated_total_cost_usd": round(total_cost, 6),
+        "assumed_output_tokens_per_prompt": output_tokens,
+    }

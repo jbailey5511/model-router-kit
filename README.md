@@ -49,6 +49,22 @@ decision = Router(my_models).route("Refactor this Rust module", preference="best
 
 Preferences: `balanced` (default), `best` (quality only), `cheap`, `fast`.
 
+## Batch routing + cost estimates
+
+Route a file of prompts (one per line) and see what each preference would
+cost before you commit to it:
+
+```bash
+python -m router --batch examples/prompts.txt --prefer cheap
+python -m router --batch examples/prompts.txt --prefer best --json
+```
+
+Each decision carries an estimated cost (prompt tokens at ~4 chars/token
+plus an assumed output length, `--output-tokens`, at the picked model's
+blended rate), and the summary aggregates counts by category/model with the
+batch total — so `cheap` vs `best` is a number, not a vibe. In code:
+`Router.route_many(prompts)` + `batch_summary(decisions, prompts)`.
+
 ## Design notes
 
 - **Transparent classification.** Weighted keyword/signal scoring, not a
