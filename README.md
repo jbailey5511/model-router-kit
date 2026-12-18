@@ -1,13 +1,16 @@
 # model-router-kit
 
 [![CI](https://github.com/jbailey5511/model-router-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/jbailey5511/model-router-kit/actions/workflows/ci.yml)
-A zero-dependency Python prompt router: classify a prompt (coding / math /
-writing / research / general), then pick a model from a registry you control,
-balancing quality, cost, and latency.
 
-No single model is best at everything, and the best model is rarely the right
-choice for a trivial prompt. Routing is how you get frontier quality where it
-matters without paying frontier prices (or latency) everywhere.
+Small Python prompt router. No dependencies.
+
+It classifies a prompt (coding, math, writing, research, or general),
+then picks a model from a registry you define. The pick weighs quality
+against cost and latency, depending on the preference you pass in.
+
+Why bother? The best model is overkill for "say hello", and the cheap
+model is the wrong call for a hard debugging question. Routing gets you
+both without thinking about it per message.
 
 ## Quickstart
 
@@ -25,7 +28,7 @@ python -m router "Say hello" --prefer cheap --json
 python examples/example.py
 ```
 
-## Library use
+## Using it as a library
 
 ```python
 from router import Router, Model, Category
@@ -33,9 +36,9 @@ from router import Router, Model, Category
 router = Router()  # example registry
 decision = router.route("Solve the equation 3x + 7 = 22", preference="balanced")
 print(decision.model.name, decision.classification.category)
-print(decision.explain())  # full score breakdown — every decision is auditable
+print(decision.explain())  # shows the score breakdown
 
-# Bring your own registry: the models you actually have access to.
+# Your own registry, with the models you actually have access to:
 my_models = [
     Model("my-fast-model", "provider-a",
           {Category.GENERAL: 0.85, Category.CODING: 0.80},
@@ -47,37 +50,44 @@ my_models = [
 decision = Router(my_models).route("Refactor this Rust module", preference="best")
 ```
 
-Preferences: `balanced` (default), `best` (quality only), `cheap`, `fast`.
+Preferences are `balanced` (the default), `best`, `cheap`, and `fast`.
+`best` only cares about quality. The others trade some of it away.
 
-## Batch routing + cost estimates
+## Batch routing and cost estimates
 
-Route a file of prompts (one per line) and see what each preference would
-cost before you commit to it:
+Point it at a file with one prompt per line:
 
 ```bash
 python -m router --batch examples/prompts.txt --prefer cheap
 python -m router --batch examples/prompts.txt --prefer best --json
 ```
 
-Each decision carries an estimated cost (prompt tokens at ~4 chars/token
-plus an assumed output length, `--output-tokens`, at the picked model's
-blended rate), and the summary aggregates counts by category/model with the
-batch total — so `cheap` vs `best` is a number, not a vibe. In code:
-`Router.route_many(prompts)` + `batch_summary(decisions, prompts)`.
+Every decision includes a rough cost estimate. Prompt tokens are guessed
+at about 4 characters per token, output length is assumed
+(`--output-tokens`, default 500), and the total uses the picked model's
+rate. The summary at the end counts prompts by category and by model, so
+you can compare what `cheap` and `best` would actually cost on your own
+traffic before choosing.
 
-## Design notes
+In code that's `Router.route_many(prompts)` plus
+`batch_summary(decisions, prompts)`.
 
-- **Transparent classification.** Weighted keyword/signal scoring, not a
-  black-box classifier. A code fence or an equation is a strong signal; a
-  lone "write" is a weak one. You can read exactly why a prompt landed in a
-  category, and tune the weights in `router/core.py`.
-- **Explicit tradeoffs.** Model score =
-  `w_quality · strength − w_cost · log-cost − w_latency · latency`.
-  Cost is log-scaled: a 10× price gap should matter, not dominate.
-- **Strengths are inputs, not magic.** Per-category strengths (0–1) come from
-  *your* measurements — pair this with an eval harness and feed real scores
-  in. The shipped registry is illustrative.
-- **Zero dependencies.** Standard library only, Python 3.10+.
+## How it works
+
+Classification is weighted keyword scoring. Not an ML model. A code fence
+or an equation counts for a lot, a lone "write" counts for a little. The
+weights are in `router/core.py` and they're easy to tune. If a prompt
+lands in the wrong category you can read the scores and see why.
+
+Model scoring is `w_quality * strength - w_cost * log(cost) - w_latency *
+latency`. Cost is log-scaled on purpose. A model that costs 10x more
+should have to justify it, but price alone shouldn't win every time.
+
+The per-category strengths (0 to 1) are inputs, not something the router
+invents. Ideally they come from your own evals. The registry that ships
+with it is just an example.
+
+Python 3.10+, standard library only.
 
 ## Tests
 

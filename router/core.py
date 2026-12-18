@@ -96,7 +96,7 @@ class Model:
         return self.strengths.get(category, self.strengths.get(Category.GENERAL, 0.5))
 
 
-# Example registry. Replace with the models you actually have access to —
+# Example registry. Replace with the models you actually have access to.
 # names here are illustrative, the numbers are what drive routing.
 DEFAULT_REGISTRY: list[Model] = [
     Model(
@@ -202,7 +202,7 @@ class Router:
 
     def route_many(self, prompts: list[str],
                    preference: str = "balanced") -> list[Decision]:
-        """Route a batch of prompts with one preference — pair with
+        """Route a batch of prompts with one preference. Pair with
         batch_summary() to compare what each preference would cost."""
         return [self.route(p, preference) for p in prompts]
 
@@ -216,7 +216,7 @@ def estimate_tokens(text: str) -> int:
 def batch_summary(decisions: list[Decision], prompts: list[str],
                   output_tokens: int = 500) -> dict:
     """Aggregate a batch of routing decisions: counts by category/model and
-    total estimated cost — the number you compare preferences with."""
+    total estimated cost, which is the number you compare preferences with."""
     by_category: dict[str, int] = {}
     by_model: dict[str, int] = {}
     total_cost = 0.0
