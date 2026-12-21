@@ -75,6 +75,24 @@ class TestRouter(unittest.TestCase):
         d = self.router.route("Solve 12 * 9")
         self.assertIn(d.model.name, d.explain())
 
+    def test_long_prompt_skips_models_that_cannot_hold_it(self):
+        small = Model("small-window", "me", {Category.GENERAL: 0.99},
+                      0.001, 100, context_tokens=100)
+        big = Model("big-window", "me", {Category.GENERAL: 0.80},
+                    0.001, 100, context_tokens=100_000)
+        prompt = "word " * 400  # about 500 estimated tokens
+        d = Router([small, big]).route(prompt, "best")
+        self.assertEqual(d.model.name, "big-window")
+        self.assertTrue(d.to_dict(prompt)["fits_context"])
+
+    def test_prompt_longer_than_every_window_still_routes(self):
+        only = Model("only-model", "me", {Category.GENERAL: 0.9},
+                     0.001, 100, context_tokens=10)
+        prompt = "word " * 400
+        d = Router([only]).route(prompt, "best")
+        self.assertEqual(d.model.name, "only-model")
+        self.assertFalse(d.to_dict(prompt)["fits_context"])
+
 
 if __name__ == "__main__":
     unittest.main()

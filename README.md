@@ -50,6 +50,12 @@ my_models = [
 decision = Router(my_models).route("Refactor this Rust module", preference="best")
 ```
 
+Models whose context window cannot hold the prompt are skipped, no
+matter how well they score. If the prompt is longer than every
+window in the registry, the router still picks the best scoring
+model and `fits_context` in the JSON output says false, so you can
+decide what to do about it.
+
 Preferences are `balanced` (the default), `best`, `cheap`, and `fast`.
 `best` only cares about quality. The others trade some of it away.
 

@@ -156,6 +156,7 @@ class Decision:
             "confidence": self.classification.confidence,
             "preference": self.preference,
             "estimated_tokens": estimate_tokens(prompt) + output_tokens,
+            "fits_context": estimate_tokens(prompt) <= self.model.context_tokens,
             "estimated_cost_usd": self.estimated_cost_usd(prompt, output_tokens),
             "scores": {k: round(v, 4) for k, v in self.scores.items()},
         }
@@ -187,17 +188,23 @@ class Router:
             )
         wq, wc, wl = _PREFERENCES[preference]
         cls = classify(prompt)
+        # A model that cannot hold the prompt is not a candidate, however
+        # good its score looks. If nothing fits, keep the whole registry
+        # and let the caller see the overflow in the decision.
+        needed = estimate_tokens(prompt)
+        fits = [m for m in self.registry if m.context_tokens >= needed]
+        candidates = fits if fits else self.registry
         max_cost = max(m.cost_per_1k_tokens for m in self.registry) or 1.0
         max_lat = max(m.latency_ms for m in self.registry) or 1.0
         scores: dict[str, float] = {}
-        for m in self.registry:
+        for m in candidates:
             # log-scale cost: a 10x price gap should matter, not dominate.
             cost_norm = math.log1p(m.cost_per_1k_tokens / max_cost * 9) / math.log(10)
             lat_norm = m.latency_ms / max_lat
             scores[m.name] = (
                 wq * m.strength(cls.category) - wc * cost_norm - wl * lat_norm
             )
-        best = max(self.registry, key=lambda m: scores[m.name])
+        best = max(candidates, key=lambda m: scores[m.name])
         return Decision(best, cls, preference, scores)
 
     def route_many(self, prompts: list[str],
