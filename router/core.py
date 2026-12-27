@@ -92,6 +92,21 @@ class Model:
     latency_ms: float  # typical time to first token
     context_tokens: int = 128_000
 
+    def __post_init__(self) -> None:
+        if not self.name.strip() or not self.provider.strip():
+            raise ValueError("model name and provider must not be empty")
+        for category, value in self.strengths.items():
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(
+                    f"strength for {category.value} must be between 0 and 1, "
+                    f"got {value}")
+        if self.cost_per_1k_tokens < 0:
+            raise ValueError("cost_per_1k_tokens must not be negative")
+        if self.latency_ms < 0:
+            raise ValueError("latency_ms must not be negative")
+        if self.context_tokens <= 0:
+            raise ValueError("context_tokens must be positive")
+
     def strength(self, category: Category) -> float:
         return self.strengths.get(category, self.strengths.get(Category.GENERAL, 0.5))
 
@@ -140,6 +155,7 @@ class Decision:
     classification: Classification
     preference: str
     scores: dict[str, float] = field(default_factory=dict)
+    fallbacks: list[str] = field(default_factory=list)
 
     def estimated_cost_usd(self, prompt: str, output_tokens: int = 500) -> float:
         """Rough cost of one routed call: estimated prompt tokens plus an
@@ -159,6 +175,7 @@ class Decision:
             "fits_context": estimate_tokens(prompt) <= self.model.context_tokens,
             "estimated_cost_usd": self.estimated_cost_usd(prompt, output_tokens),
             "scores": {k: round(v, 4) for k, v in self.scores.items()},
+            "fallbacks": list(self.fallbacks),
         }
 
     def explain(self) -> str:
@@ -167,6 +184,7 @@ class Decision:
             f"category={c.category.value} confidence={c.confidence:.2f} "
             f"preference={self.preference}",
             f"picked: {self.model.name} ({self.model.provider})",
+            "fallbacks: " + (", ".join(self.fallbacks) or "none"),
             "scores: " + ", ".join(
                 f"{name}={score:.3f}"
                 for name, score in sorted(self.scores.items(), key=lambda kv: -kv[1])
@@ -177,9 +195,15 @@ class Decision:
 
 class Router:
     def __init__(self, registry: list[Model] | None = None):
-        self.registry = list(DEFAULT_REGISTRY) if registry is None else registry
+        self.registry = list(DEFAULT_REGISTRY) if registry is None else list(registry)
         if not self.registry:
             raise ValueError("registry must contain at least one model")
+        names = [m.name for m in self.registry]
+        duplicates = sorted({n for n in names if names.count(n) > 1})
+        if duplicates:
+            # Scores are keyed by name, so duplicates would silently
+            # overwrite each other and route to the wrong model.
+            raise ValueError(f"duplicate model names in registry: {duplicates}")
 
     def route(self, prompt: str, preference: str = "balanced") -> Decision:
         if preference not in _PREFERENCES:
@@ -204,8 +228,9 @@ class Router:
             scores[m.name] = (
                 wq * m.strength(cls.category) - wc * cost_norm - wl * lat_norm
             )
-        best = max(candidates, key=lambda m: scores[m.name])
-        return Decision(best, cls, preference, scores)
+        ranked = sorted(candidates, key=lambda m: scores[m.name], reverse=True)
+        return Decision(ranked[0], cls, preference, scores,
+                        fallbacks=[m.name for m in ranked[1:]])
 
     def route_many(self, prompts: list[str],
                    preference: str = "balanced") -> list[Decision]:
@@ -224,6 +249,10 @@ def batch_summary(decisions: list[Decision], prompts: list[str],
                   output_tokens: int = 500) -> dict:
     """Aggregate a batch of routing decisions: counts by category/model and
     total estimated cost, which is the number you compare preferences with."""
+    if len(decisions) != len(prompts):
+        raise ValueError(
+            f"decisions ({len(decisions)}) and prompts ({len(prompts)}) "
+            "must be the same length")
     by_category: dict[str, int] = {}
     by_model: dict[str, int] = {}
     total_cost = 0.0

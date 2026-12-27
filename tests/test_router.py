@@ -67,6 +67,29 @@ class TestRouter(unittest.TestCase):
         d = Router([only]).route("anything at all")
         self.assertEqual(d.model.name, "only-model")
 
+    def test_duplicate_model_names_raise(self):
+        a = Model("same", "me", {Category.GENERAL: 0.9}, 0.001, 100)
+        b = Model("same", "me", {Category.GENERAL: 0.8}, 0.001, 100)
+        with self.assertRaises(ValueError):
+            Router([a, b])
+
+    def test_invalid_model_values_raise(self):
+        with self.assertRaises(ValueError):
+            Model("m", "me", {Category.GENERAL: 1.5}, 0.001, 100)
+        with self.assertRaises(ValueError):
+            Model("m", "me", {Category.GENERAL: 0.5}, -0.001, 100)
+        with self.assertRaises(ValueError):
+            Model("m", "me", {Category.GENERAL: 0.5}, 0.001, 100,
+                  context_tokens=0)
+
+    def test_fallbacks_are_ranked_behind_the_pick(self):
+        d = self.router.route("Refactor this Rust code and fix the bug", "best")
+        self.assertNotIn(d.model.name, d.fallbacks)
+        self.assertEqual(len(d.fallbacks), 3)
+        fallback_scores = [d.scores[name] for name in d.fallbacks]
+        self.assertEqual(fallback_scores, sorted(fallback_scores, reverse=True))
+        self.assertEqual(d.to_dict("x")["fallbacks"], d.fallbacks)
+
     def test_empty_registry_raises(self):
         with self.assertRaises(ValueError):
             Router([])

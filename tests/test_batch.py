@@ -33,6 +33,11 @@ class TestBatch(unittest.TestCase):
         self.assertEqual(sum(summary["by_model"].values()), len(PROMPTS))
         self.assertGreater(summary["estimated_total_cost_usd"], 0)
 
+    def test_summary_rejects_mismatched_lengths(self):
+        decisions = Router().route_many(PROMPTS)
+        with self.assertRaises(ValueError):
+            batch_summary(decisions, PROMPTS[:-1])
+
     def test_cheap_batch_costs_less_than_best(self):
         router = Router()
         cheap = batch_summary(router.route_many(PROMPTS, "cheap"), PROMPTS)

@@ -21,6 +21,7 @@ cd model-router-kit
 python -m router "Debug this Python function that throws a KeyError"
 # category=coding confidence=0.83 preference=balanced
 # picked: code-specialist (example)
+# fallbacks: frontier-general, fast-general, research-with-search
 # scores: ...
 
 python -m router "What is the latest research on batteries? Cite sources" --prefer best
