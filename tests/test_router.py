@@ -108,6 +108,32 @@ class TestRouter(unittest.TestCase):
         self.assertEqual(d.model.name, "big-window")
         self.assertTrue(d.to_dict(prompt)["fits_context"])
 
+    def test_window_must_leave_room_for_the_answer(self):
+        # The prompt alone fits the small window (about 500 estimated
+        # tokens in a 600 token window), but prompt plus the default
+        # 500 output tokens does not, so it must not be picked.
+        small = Model("small-window", "me", {Category.GENERAL: 0.99},
+                      0.001, 100, context_tokens=600)
+        big = Model("big-window", "me", {Category.GENERAL: 0.80},
+                    0.001, 100, context_tokens=100_000)
+        prompt = "word " * 400
+        router = Router([small, big])
+        self.assertEqual(router.route(prompt, "best").model.name,
+                         "big-window")
+        # Ask for a short answer and the small window fits again.
+        short = router.route(prompt, "best", output_tokens=100)
+        self.assertEqual(short.model.name, "small-window")
+        self.assertTrue(short.to_dict(prompt, output_tokens=100)
+                        ["fits_context"])
+        self.assertFalse(short.to_dict(prompt)["fits_context"])
+
+    def test_negative_output_tokens_raise(self):
+        with self.assertRaises(ValueError):
+            self.router.route("hi", output_tokens=-1)
+        decision = self.router.route("hi")
+        with self.assertRaises(ValueError):
+            decision.estimated_cost_usd("hi", output_tokens=-1)
+
     def test_prompt_longer_than_every_window_still_routes(self):
         only = Model("only-model", "me", {Category.GENERAL: 0.9},
                      0.001, 100, context_tokens=10)

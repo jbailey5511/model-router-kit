@@ -33,12 +33,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
+    if args.output_tokens < 0:
+        parser.error("output tokens must not be negative")
 
     router = Router()
     if args.batch:
         with open(args.batch) as fh:
             prompts = [line.strip() for line in fh if line.strip()]
-        decisions = router.route_many(prompts, preference=args.prefer)
+        decisions = router.route_many(prompts, preference=args.prefer,
+                                      output_tokens=args.output_tokens)
         summary = batch_summary(decisions, prompts, args.output_tokens)
         if args.json:
             print(json.dumps({
@@ -61,7 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.prompt:
         parser.error("give a prompt, or --batch FILE")
     prompt = " ".join(args.prompt)
-    decision = router.route(prompt, preference=args.prefer)
+    decision = router.route(prompt, preference=args.prefer,
+                            output_tokens=args.output_tokens)
     if args.json:
         print(json.dumps(decision.to_dict(prompt, args.output_tokens), indent=2))
     else:

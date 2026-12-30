@@ -51,9 +51,11 @@ my_models = [
 decision = Router(my_models).route("Refactor this Rust module", preference="best")
 ```
 
-Models whose context window cannot hold the prompt are skipped, no
-matter how well they score. If the prompt is longer than every
-window in the registry, the router still picks the best scoring
+Models whose context window cannot hold the prompt plus the expected
+answer (500 output tokens by default, set with `output_tokens`) are
+skipped, no matter how well they score. A window that fits the prompt
+exactly leaves no room to reply. If the prompt and answer are longer
+than every window in the registry, the router still picks the best scoring
 model and `fits_context` in the JSON output says false, so you can
 decide what to do about it.
 

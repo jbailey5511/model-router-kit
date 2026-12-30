@@ -149,6 +149,14 @@ _PREFERENCES = {
 }
 
 
+def _check_output_tokens(output_tokens: int) -> int:
+    if isinstance(output_tokens, bool) or not isinstance(output_tokens, int):
+        raise ValueError("output_tokens must be a whole number")
+    if output_tokens < 0:
+        raise ValueError("output_tokens must not be negative")
+    return output_tokens
+
+
 @dataclass
 class Decision:
     model: Model
@@ -160,10 +168,11 @@ class Decision:
     def estimated_cost_usd(self, prompt: str, output_tokens: int = 500) -> float:
         """Rough cost of one routed call: estimated prompt tokens plus an
         assumed output length, at the picked model's blended rate."""
-        tokens = estimate_tokens(prompt) + output_tokens
+        tokens = estimate_tokens(prompt) + _check_output_tokens(output_tokens)
         return round(tokens / 1000 * self.model.cost_per_1k_tokens, 6)
 
     def to_dict(self, prompt: str, output_tokens: int = 500) -> dict:
+        _check_output_tokens(output_tokens)
         return {
             "prompt": prompt,
             "model": self.model.name,
@@ -172,7 +181,9 @@ class Decision:
             "confidence": self.classification.confidence,
             "preference": self.preference,
             "estimated_tokens": estimate_tokens(prompt) + output_tokens,
-            "fits_context": estimate_tokens(prompt) <= self.model.context_tokens,
+            # The window has to hold the answer too, not just the prompt.
+            "fits_context": estimate_tokens(prompt) + output_tokens
+            <= self.model.context_tokens,
             "estimated_cost_usd": self.estimated_cost_usd(prompt, output_tokens),
             "scores": {k: round(v, 4) for k, v in self.scores.items()},
             "fallbacks": list(self.fallbacks),
@@ -205,17 +216,20 @@ class Router:
             # overwrite each other and route to the wrong model.
             raise ValueError(f"duplicate model names in registry: {duplicates}")
 
-    def route(self, prompt: str, preference: str = "balanced") -> Decision:
+    def route(self, prompt: str, preference: str = "balanced",
+              output_tokens: int = 500) -> Decision:
         if preference not in _PREFERENCES:
             raise ValueError(
                 f"unknown preference {preference!r}; choose from {sorted(_PREFERENCES)}"
             )
         wq, wc, wl = _PREFERENCES[preference]
         cls = classify(prompt)
-        # A model that cannot hold the prompt is not a candidate, however
-        # good its score looks. If nothing fits, keep the whole registry
-        # and let the caller see the overflow in the decision.
-        needed = estimate_tokens(prompt)
+        # A model that cannot hold the prompt plus the expected answer
+        # is not a candidate, however good its score looks. A window
+        # that fits the prompt exactly leaves no room to reply. If
+        # nothing fits, keep the whole registry and let the caller see
+        # the overflow in the decision.
+        needed = estimate_tokens(prompt) + _check_output_tokens(output_tokens)
         fits = [m for m in self.registry if m.context_tokens >= needed]
         candidates = fits if fits else self.registry
         max_cost = max(m.cost_per_1k_tokens for m in self.registry) or 1.0
@@ -233,10 +247,11 @@ class Router:
                         fallbacks=[m.name for m in ranked[1:]])
 
     def route_many(self, prompts: list[str],
-                   preference: str = "balanced") -> list[Decision]:
+                   preference: str = "balanced",
+                   output_tokens: int = 500) -> list[Decision]:
         """Route a batch of prompts with one preference. Pair with
         batch_summary() to compare what each preference would cost."""
-        return [self.route(p, preference) for p in prompts]
+        return [self.route(p, preference, output_tokens) for p in prompts]
 
 
 def estimate_tokens(text: str) -> int:
@@ -249,6 +264,7 @@ def batch_summary(decisions: list[Decision], prompts: list[str],
                   output_tokens: int = 500) -> dict:
     """Aggregate a batch of routing decisions: counts by category/model and
     total estimated cost, which is the number you compare preferences with."""
+    _check_output_tokens(output_tokens)
     if len(decisions) != len(prompts):
         raise ValueError(
             f"decisions ({len(decisions)}) and prompts ({len(prompts)}) "
