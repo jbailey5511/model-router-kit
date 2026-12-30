@@ -27,6 +27,15 @@ class TestClassify(unittest.TestCase):
     def test_general_fallback(self):
         c = classify("Hello there")
         self.assertEqual(c.category, Category.GENERAL)
+        # No signal fired, so there is no evidence behind the pick.
+        # The general prior alone must not read as full confidence.
+        self.assertEqual(c.confidence, 0.0)
+
+    def test_weak_signal_confidence_stays_below_one(self):
+        c = classify("Explain gravity")
+        self.assertEqual(c.category, Category.RESEARCH)
+        self.assertGreater(c.confidence, 0.0)
+        self.assertLess(c.confidence, 1.0)
 
     def test_empty(self):
         self.assertEqual(classify("").category, Category.GENERAL)

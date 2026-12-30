@@ -77,7 +77,12 @@ def classify(prompt: str) -> Classification:
     scores[Category.GENERAL] = 0.5  # prior: general is the fallback
     best = max(scores, key=lambda c: scores[c])
     total = sum(scores.values())
-    confidence = scores[best] / total if total else 0.0
+    signal_total = total - scores[Category.GENERAL]
+    # The general prior is a fallback, not evidence. A prompt with no
+    # signal at all ("hello there") used to report confidence 1.0
+    # because the prior was the only score, while an empty prompt
+    # reported 0.0. Both mean the same thing: nothing fired.
+    confidence = scores[best] / total if signal_total else 0.0
     return Classification(best, round(confidence, 3), scores)
 
 
